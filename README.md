@@ -1,6 +1,6 @@
 # Reproduction Project — FDD3610 HT26
 
-**KTH Royal Institute of Technology — Group 6**
+**Group 6: Yifan Lu, Yufei Duan, Bowen Meng**
 
 This repository reproduces Tables 3, 4, and 5 of the paper
 *Weak Diffusion Priors Can Still Achieve Strong
