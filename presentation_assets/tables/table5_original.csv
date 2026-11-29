@@ -1,0 +1,5 @@
+Task,Dataset,adam_variance,adam_holdout,adamsphere_variance,adamsphere_holdout
+Gaussian,Church,22.034,22.394,22.048,22.404
+Gaussian,Bedroom,24.825,25.595,24.854,25.596
+Inpainting,Church,24.724,24.843,24.743,24.844
+Inpainting,Bedroom,28.669,29.156,28.559,29.162

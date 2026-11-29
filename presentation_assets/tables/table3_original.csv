@@ -1,0 +1,9 @@
+Task,Method,Prior,CelebA_PSNR,CelebA_LPIPS,CelebA_SSIM,Bedroom_PSNR,Bedroom_LPIPS,Bedroom_SSIM,Church_PSNR,Church_LPIPS,Church_SSIM
+Inpainting,DPS,in-domain,31.98,0.14,0.88,27.97,0.23,0.82,24.15,0.25,0.73
+Inpainting,Ours,CelebA,33.78,0.15,0.91,27.78,0.27,0.83,23.56,0.36,0.72
+Inpainting,Ours,Bedroom,32.76,0.17,0.9,28.88,0.2,0.87,24.22,0.28,0.75
+Inpainting,Ours,Church,32.62,0.16,0.9,28.66,0.21,0.86,24.93,0.23,0.77
+Super-Resolution,DPS,in-domain,26.82,0.22,0.74,22.95,0.39,0.64,20.28,0.36,0.52
+Super-Resolution,Ours,CelebA,31.27,0.18,0.86,25.88,0.35,0.74,22.68,0.41,0.63
+Super-Resolution,Ours,Bedroom,30.34,0.22,0.84,26.59,0.25,0.78,22.86,0.33,0.65
+Super-Resolution,Ours,Church,30.1,0.22,0.84,26.3,0.27,0.77,23.09,0.27,0.67

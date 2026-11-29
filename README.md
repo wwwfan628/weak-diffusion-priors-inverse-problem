@@ -1,3 +1,30 @@
+# Reproduction Project — FDD3610 HT26
+
+**KTH Royal Institute of Technology — Group 6**
+
+This repository reproduces Tables 3, 4, and 5 of the paper
+*Weak Diffusion Priors Can Still Achieve Strong
+Inverse-Problem Performance*.
+
+Our reproduction includes:
+
+- 4,100 image reconstructions
+- 49 experimental configurations
+- Cross-domain reconstruction (Table 3)
+- Comparison with DMPlug (Table 4)
+- Ablation study (Table 5)
+
+## Reproduction Resources
+
+- [Reproduction Documentation](REPRODUCTION.md)
+- [Quantitative Results](reproduction_summary/)
+- [Figures and Visualizations](presentation_assets/)
+- [Reproduced Environment](environment_reproduced.yml)
+
+---
+
+## Original Repository Documentation
+
 # Weak Diffusion Priors for Inverse Problems
 
 ![Process Overview](figures/process.jpg)

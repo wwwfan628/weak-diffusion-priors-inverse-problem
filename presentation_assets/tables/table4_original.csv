@@ -1,0 +1,7 @@
+Task,Dataset,Ours_PSNR,Ours_LPIPS,Ours_SSIM,DMPlug_PSNR,DMPlug_LPIPS,DMPlug_SSIM
+Inpainting,CelebA,33.784,0.147,0.915,32.778,0.189,0.892
+Inpainting,Church,24.927,0.234,0.771,24.957,0.246,0.771
+Inpainting,Bedroom,28.883,0.201,0.867,28.271,0.255,0.836
+Nonlinear,CelebA,25.21,0.27,0.74,24.85,0.28,0.73
+Nonlinear,Church,20.88,0.39,0.56,20.48,0.42,0.53
+Nonlinear,Bedroom,22.67,0.39,0.64,22.21,0.41,0.63

@@ -217,3 +217,80 @@ __marimo__/
 
 .DS_Store
 *_result/
+# Reproduction project
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
+
+# Local environments and credentials
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.conda/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
+*~
+
+# Datasets (keep preparation scripts and manifests outside these directories)
+/data/
+/data_paper/
+/datasets/
+/Datasets/
+
+# Downloaded third-party dependency and model weights
+/bkse/
+/checkpoints/
+/pretrained/
+/models_cache/
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+
+# Raw experiment outputs
+/reproduction_results/
+/weak_result/
+/dps_result/
+/dmplug_result/
+*.npy
+*.npz
+
+# Cluster logs and temporary files
+/logs/
+/slurm-*.out
+*.log
+*.err
+*.tmp
+/presentation_assets.zip
+
+# Keep compact aggregate results, figures, scripts and environment YAML tracked.
+# Do not ignore CSV, PNG, PDF, SLURM scripts or reproduction_summary/ globally.
+
+
+# Preliminary experiments and temporary files
+/celeba_inpainting_prior_comparison.png
+/compare_priors.py
+/environment_fixed.yml
+/environment_fixed.yml.bak
+/requirements_fixed.txt
+/summarize_results.py
+/visualizations/
+/visualize_matrix.py
+/visualize_recon.py
+/weak_results_individual.csv
+/weak_results_summary.csv
+
+# Backup files
+*.bak
