@@ -1,8 +1,6 @@
 # Reproduction of Weak Diffusion Priors Can Still Achieve Strong Inverse-Problem Performance
 
-**FDD3610 HT26 — Final Project, Group 6, KTH Royal Institute of Technology**
-
-Yifan Lu, Yufei Duan, Bowen Meng
+**FDD3610 HT26 — Final Project, Group 6: Yifan Lu, Yufei Duan, Bowen Meng**
 
 ## Overview
 
