@@ -1,13 +1,5 @@
-"""Check that the Part III code reproduces the released code exactly.
+"""Check that the Part III code gives the same results as the released code.
 
-Needs a checkout of the project repository (the one with weak_recon.py). Point to it with
-the UPSTREAM_REPO environment variable; the tests are skipped otherwise:
-
-    UPSTREAM_REPO=/path/to/weak-diffusion-priors-inverse-problem python -m pytest tests -q
-
-A tiny randomly initialised UNet is used, so no checkpoint download is needed.
-Both implementations are fed the same random numbers (drawn in the order the released
-code draws them from the global RNG) and must return the same images.
 """
 
 import importlib
@@ -25,7 +17,7 @@ UP = os.environ.get("UPSTREAM_REPO")
 pytestmark = pytest.mark.skipif(not UP or not (Path(UP) / "weak_recon.py").exists(),
                                 reason="set UPSTREAM_REPO to the project repository")
 
-from part3.diffusion import ddim_sample, ddpm_step, linear_alphas_cumprod, load_prior  # noqa: E402
+from part3.diffusion import ddim_sample, linear_alphas_cumprod, load_prior  # noqa: E402
 from part3.masks import make_mask  # noqa: E402
 from part3.methods import HoldoutTopK, reconstruct_dps, reconstruct_ours  # noqa: E402
 
@@ -103,7 +95,7 @@ def test_ours_matches_weak_recon(upstream, model, tmp_path):
         process_save_path=tmp_path / "proc", save_process=False, seed=SEED)
     up_es = np.load(tmp_path / "es.npy")
 
-    # Replay the released code's global-RNG draws: noise, x_T, holdout split.
+    # Draw noise, x_T and the holdout split in the same order as the released code.
     wr.set_seed(SEED)
     noise = torch.randn(1, 3, 256, 256)
     x_T = torch.randn(1, 3, 256, 256)
@@ -134,7 +126,7 @@ def test_dps_matches_dps_recon(upstream, model, tmp_path, monkeypatch):
     ref = pil_to_tensor(Image.open(path).convert("RGB"), DEV)
     mask = make_mask("random", 0.25, 0, SEED, 64, 64)
     m3 = torch.from_numpy(mask.astype(np.float32))[None, None].repeat(1, 3, 1, 1)
-    n = 1000  # the released DPS always runs 1000 steps
+    n = 1000
     beta, alpha, ac = linear_alphas_cumprod()
     steps_up = torch.tensor(list(reversed(range(n))), dtype=torch.int32)
     import pyiqa

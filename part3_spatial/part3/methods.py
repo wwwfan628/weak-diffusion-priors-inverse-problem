@@ -4,9 +4,8 @@
                       generator with AdamOnSphere, choose the output with HoldoutTopK.
 ``reconstruct_dps``   Diffusion Posterior Sampling with 1000 DDPM steps (baseline).
 
-Both follow the released ``weak_recon.py`` / ``dps_recon.py`` step for step. The only
-intended differences are the measurement-noise fix and the deterministic CPU seeding
-(see ``measurement.py``), and that Ours keeps only the images it may still return.
+Both follow the released ``weak_recon.py`` and ``dps_recon.py``, except for the measurement
+noise and the seeding (see ``measurement.py``).
 """
 
 from __future__ import annotations
@@ -27,10 +26,8 @@ from .optim import AdamOnSphere
 class HoldoutTopK:
     """Early-stopping rule of the paper (``SimpleHoldOutStop`` in the release).
 
-    Keeps the K lowest validation losses seen so far. The selected iterate is the
-    *latest* iteration among those K. Only images of iterations currently in the top-K
-    are stored, so at most K images are held in memory. (The release stored every image
-    that ever entered the top-K; the selected iterate is the same.)
+    Keeps the K iterations with the lowest validation loss, with their images, and
+    selects the latest of them.
     """
 
     def __init__(self, k: int):
@@ -84,7 +81,7 @@ def reconstruct_ours(model, ref: torch.Tensor, y: torch.Tensor, mask3: torch.Ten
         init = torch.randn(ref.shape, generator=stream_generator(seed, index, 1))
     x_T = init.clone().to(device)
     x_T.requires_grad_(True)
-    radius = math.sqrt(x_T.numel())  # = sqrt(3*256*256), the released target_norm
+    radius = math.sqrt(x_T.numel())
     opt = AdamOnSphere([x_T], lr=cfg["lr"], betas=tuple(cfg["betas"]), radius=radius)
     timesteps = torch.tensor(cfg["ddim_timesteps"], device=device)
     ref01 = to01(ref)
@@ -103,7 +100,7 @@ def reconstruct_ours(model, ref: torch.Tensor, y: torch.Tensor, mask3: torch.Ten
         opt.step()
 
         with torch.no_grad():
-            # Same renormalisation as the release (a no-op for AdamOnSphere).
+            # AdamOnSphere already keeps this norm; the released code repeats it.
             x_T.mul_(radius / x_T.norm().clamp_min(1e-8))
             psnr = fast_psnr(to01(x0), ref01)
             if psnr > best_psnr:

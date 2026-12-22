@@ -2,9 +2,8 @@
 
 The grid has two levels:
 
-* a **condition** is one (method, dataset, prior, ratio, mask family) combination;
-* a **task** is one condition applied to one image index. Tasks are the unit of work
-  that workers claim, so the run balances well over any number of GPUs.
+* a condition is one (method, dataset, prior, ratio, mask family) combination;
+* a task is one condition applied to one image. Workers claim one task at a time.
 """
 
 from __future__ import annotations
@@ -74,8 +73,8 @@ def load_config(path: str | Path, overrides: Dict[str, Any] | None = None) -> Di
 
 
 def validate_config(cfg: Dict[str, Any]) -> None:
-    """Fail early, with a clear message, on the mistakes that would waste GPU time."""
-    from .masks import parse_family  # local import avoids a cycle
+    """Raise ValueError if a config value is unknown or out of range."""
+    from .masks import parse_family  # avoids a circular import
 
     for ds in cfg["datasets"]:
         if ds not in cfg["priors"]:
@@ -84,7 +83,7 @@ def validate_config(cfg: Dict[str, Any]) -> None:
         if not 0.0 < float(r) < 1.0:
             raise ValueError(f"ratio {r} must be in (0, 1)")
     for fam in cfg["mask_families"]:
-        parse_family(fam)  # raises on unknown names
+        parse_family(fam)
     for name, m in cfg["methods"].items():
         if name not in ("ours", "dps"):
             raise ValueError(f"unknown method '{name}'")

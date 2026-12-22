@@ -28,13 +28,13 @@ def test_deterministic_and_varies_by_image(family):
     b = make_mask(family, 0.25, 0, 42)
     c = make_mask(family, 0.25, 1, 42)
     assert np.array_equal(a, b)
-    if family != "border":  # the border mask is the same ring for every image by design
+    if family != "border":  # the border mask is the same for every image
         assert not np.array_equal(a, c)
 
 
 def test_lattice_is_a_grid():
     m = make_mask("lattice", 0.25, 0, 42)
-    # stride 2 grid has exactly 128*128 = 16384 = k points, so the mask IS the grid
+    # At ratio 1/4 the stride-2 grid has exactly k points.
     ys, xs = np.nonzero(m)
     assert len(set(ys % 2)) == 1 and len(set(xs % 2)) == 1
 

@@ -1,8 +1,8 @@
-"""Start one worker per GPU on this machine and wait for them.
+"""
 
-* ``--gpus all`` (default) uses every visible GPU; ``--gpus 0,2`` picks some.
-* ``--workers-per-gpu 2`` runs two workers per GPU (useful on 32 GB+ cards; Ours needs
-  roughly 8-12 GB per worker, DPS less).
+* ``--gpus all`` (default) uses every visible GPU; ``--gpus 0,2``.
+* ``--workers-per-gpu 2`` runs two workers per GPU (Ours used 7 GB per worker on an
+  RTX 5090, DPS 3 GB).
 * ``--cpu-workers N`` runs N workers on the CPU instead (smoke tests only; very slow).
 * Several servers: run the same command on each of them with the same ``output_root``
   on a shared filesystem; the claim files split the work automatically. Without a shared
@@ -76,7 +76,7 @@ def launch(config_path: str, overrides: List[str], cfg: Dict, gpus: str = "all",
         env["PYTHONPATH"] = pkg_root + os.pathsep + env.get("PYTHONPATH", "")
         if gpu is not None:
             env["CUDA_VISIBLE_DEVICES"] = str(gpu)
-        else:  # CPU workers: share the cores instead of oversubscribing them
+        else:  # split the CPU cores between the workers
             env["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 1) // len(slots)))
         wid = f"{host}-{'gpu' + str(gpu) if gpu is not None else 'cpu'}-w{n}"
         cmd = [sys.executable, "-u", "-m", "part3.worker", "--config", config_path,

@@ -45,17 +45,13 @@ data_paper/
 └── bedroom/   00000.png ... (LSUN Bedroom, as prepared in Part I)
 ```
 
-The first `n_images` files in name order are used (50 by default, the same images as
-the Part I ablation).
+The first `n_images` files in name order are used (25 by default, a subset of the
+50 images in the Part I ablation).
 
-**Where the images come from.** The GitHub repo holds only 3 sample images per dataset;
-the real test sets are not in git. Options, best first (details in `prepare_data.py`):
-
-1. Copy Part I's prepared folder from Berzelius,
-   `/home/x_yiflu/dataset/Datasets/data_paper/` (ask Yifan). Same images as Part I.
+**Where the images come from.** 
+1. Copy Part I's prepared folder from Berzelius. Same images as Part I.
 2. `python prepare_data.py hf --name celeba --hf-dataset korexyz/celeba-hq-256x256` (and the
-   same for an LSUN bedroom dataset). Draws 100 images with seed 42 like Part I, but Part I's
-   selection code was not saved, so the images will probably differ from Part I's.
+   same for an LSUN bedroom dataset). Draws 100 images with seed 42 like Part I
 3. `python prepare_data.py folder --name bedroom --src /path/to/images` for any local images.
  The DDPM checkpoints (`google/ddpm-ema-*-256`, ~450 MB each)
 download from Hugging Face on first use. On a machine without internet, download them
@@ -78,11 +74,9 @@ atomic claim files in `output_root/claims/`, so no scheduler is needed.
 
 ### GPU requirements
 
-One GPU per worker, any NVIDIA card with **at least 12 GB** (16 GB+ recommended). This is
-an estimate; `status --pilot` prints the measured peak memory. Everything runs in fp32 at
+One GPU per worker, any NVIDIA card with **at least 12 GB** (16 GB+ recommended).  `status --pilot` prints the measured peak memory. Everything runs in fp32 at
 batch size 1. Ours back-propagates through three UNet passes per step (about 8-12 GB),
-DPS through one (about 4-6 GB). An RTX 3090/4090/5090 runs everything. The A100 runs of
-Part I took at most 4.8 min per image; expect 1-2x that on consumer cards.
+DPS through one (about 4-6 GB).
 
 ---
 
@@ -92,12 +86,12 @@ Part I took at most 4.8 min per image; expect 1-2x that on consumer cards.
 |---|---|
 | Observation ratio rho | 1/4 and 1/9 |
 | Mask family (7) | random, lattice, blob2, blob8, blob32, stripes, border |
-| Dataset | CelebA-HQ, LSUN Bedroom (50 images each) |
+| Dataset | CelebA-HQ, LSUN Bedroom (25 images each) |
 | Prior | Ours: in-domain and the other domain's prior; DPS: in-domain only |
 | Methods | Ours (weak prior, 3-step DDIM, AdamOnSphere, HoldoutTopK) and DPS (1000 steps) |
 
-That gives 2 x 7 x 2 x 2 x 50 = **2,800** Ours and 2 x 7 x 2 x 50 = **1,400** DPS
-reconstructions, 4,200 in total.
+That gives 2 x 7 x 2 x 2 x 25 = **1,400** Ours and 2 x 7 x 2 x 25 = **700** DPS
+reconstructions, 2,100 in total.
 
 **Every mask observes exactly round(rho x 256 x 256) pixels** (16,384 or 7,282). Each mask
 family is "the top-k pixels of a priority map":
@@ -207,3 +201,39 @@ UPSTREAM_REPO=/path/to/weak-diffusion-priors-inverse-problem python -m pytest te
                                                             # + exact equivalence with weak_recon.py / dps_recon.py
 ```
 
+---
+
+## 6. Code audit: bugs found and how they are handled
+
+Checked against the released `weak_recon.py`, `dps_recon.py`, `dmplug_recon.py`,
+`util/early_stop.py`, `util/optimizer.py`, `src/DDIM_grad_sample.py` and `setup.py`.
+
+| # | Issue in the released code | Effect | Here |
+|---|---|---|---|
+| 1 | **Measurement noise added after masking**: y = Mx + n puts noise into the unobserved pixels. | Ours is unaffected (its loss masks y again). DPS takes the gradient of ‖y − M x̂0‖, which then contains a constant ‖(1−M) n‖ ≈ 3.8 at rho = 1/4 (4.2 at 1/9). Late in sampling the observed residual is about 2.2, so DPS steps shrink by about half. This hurts Part I's DPS inpainting a little, and it would hurt more at lower rho, which would bias H5. | **Fixed**: y = M(x + sigma n). |
+| 2 | Variance early stopping (`EarlyStop`, used by DMPlug and the Table 5 variance arms) keeps the image *when patience runs out*, about 100 iterations after the lowest-variance iterate. | The selected image is not the one the rule picked. This affects Part I Table 4 (DMPlug) and Table 5. | Not used in Part III. Worth noting in the Part I report. |
+| 3 | `weak_recon.py` re-normalises x_T onto the sphere after every step, also for plain Adam. | The Part I "Adam" ablation is really Adam constrained to the sphere. | Not used in Part III (AdamOnSphere only). Already noted in REPRODUCTION.md. |
+| 4 | The holdout split is a random subset of the observed pixels. | With clustered masks, validation pixels sit next to training pixels. | Kept on purpose; this is what H4 measures. |
+| 5 | `SimpleHoldOutStop(patience=1000)` never stops before 1000 iterations, and the release stores every image that ever entered the top-K. | No early stop saves compute (the rule only *selects*); memory grows. | Same selection (tested), but only the K current images are kept. |
+| 6 | Random numbers come from the global CUDA RNG. | The same seed can give different draws on different GPU models or orders. | All draws come from CPU generators keyed by (seed, image, stream), identical on any hardware. |
+| 7 | Hard-coded Berzelius paths, `--gpus 1` per SLURM array task, the DPS step count fixed at 1000 in code. | Not portable. | All paths and settings in `config.yaml`; any GPU count. |
+
+The 3-step DDIM sampler, the DDPM step, AdamOnSphere and the HoldoutTopK selection were
+ported line by line. `tests/test_equivalence.py` runs the released functions and ours on
+the same inputs and random numbers (tiny random UNet, CPU). Ours matches `weak_recon.py`
+to within 1e-6 and DPS matches `dps_recon.py` to within 1e-5 when fed the released
+(unfixed) measurement.
+
+---
+
+## 7. Compute and storage
+
+| | Tasks | Time per image (RTX 5090, 1 worker) | GPU-hours |
+|---|---:|---:|---:|
+| Ours | 1,400 | 110 s | ~43 |
+| DPS | 700 | 61 s | ~12 |
+| **Total** | **2,100** | | **~55** |
+
+The times come from the pilot run. Peak GPU memory was 7.0 GB for Ours and 2.7 GB for DPS.
+`python run.py status --pilot` prints the same numbers for your GPU. Disk use is about 1 GB
+for the results (float16 reconstructions), plus about 12 KB of curves per task.

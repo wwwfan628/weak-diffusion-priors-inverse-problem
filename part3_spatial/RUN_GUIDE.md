@@ -15,8 +15,8 @@ The times below are estimates; the pilot (step 7) replaces them with measured nu
 | 4 | Edit `config.yaml` | anywhere | 5 min |
 | 5 | Smoke test | CPU is enough | 1-5 min |
 | 6 | Make the masks | CPU | under 1 min |
-| 7 | Pilot run + timing check | GPU | 4-10 GPU-hours |
-| 8 | Full run | GPUs | about 300 GPU-hours in total |
+| 7 | Pilot run + timing check | GPU | about 3.5 GPU-hours |
+| 8 | Full run | GPUs | about 55 GPU-hours on an RTX 5090 |
 | 9 | Monitor, resume, fix failures | any | while step 8 runs |
 | 10 | Analyse | CPU | 1-3 min |
 | 11 | Fill in the report | you | |
@@ -83,7 +83,7 @@ pilot task once on a login node that has internet. You can also set `paths.hf_ca
 
 ## Step 3. Get the test images
 
-Part III needs **50 images per dataset** at 256 x 256, in this layout:
+Part III needs **25 images per dataset** at 256 x 256, in this layout:
 
 ```
 data_paper/
@@ -113,7 +113,7 @@ python prepare_data.py folder --name bedroom --src /path/to/lsun_bedroom_images
 **What it does.** Draws 100 images at random with seed 42, converts each to RGB, resizes
 the shorter side to 256 px, centre-crops to 256 x 256 and saves `00000.png` and onward.
 It also writes `manifest.csv`, which says where each image came from. Part III uses the
-first 50.
+first 25.
 
 **What you should see.** `wrote 100 images to data_paper/celeba` (and the same for bedroom).
 Open a few PNGs to check they look right.
@@ -184,8 +184,8 @@ UPSTREAM_REPO=/path/to/weak-diffusion-priors-inverse-problem python -m pytest te
 python run.py make-masks
 ```
 
-**What it does.** Creates every observation mask: 2 ratios x 7 families x 50 image
-indices = 700 masks. Each mask keeps **exactly** round(rho x 65,536) pixels: 16,384 at
+**What it does.** Creates every observation mask: 2 ratios x 7 families x 25 image
+indices = 350 masks. Each mask keeps **exactly** round(rho x 65,536) pixels: 16,384 at
 1/4 and 7,282 at 1/9. The same mask is used for image *i* of every dataset, method and
 prior, so all comparisons are paired. It also writes `masks/features.csv` with each mask's
 coverage features:
@@ -220,14 +220,14 @@ per method:
 * the **projected worker-hours for the full grid**, computed from those timings. With one
   worker per GPU these are GPU-hours; with two per GPU, divide by two.
 
-**Time.** About 4-10 GPU-hours, so 1-3 hours of wall time on 4 GPUs.
+**Time.** About 3.5 GPU-hours on an RTX 5090.
 
 **What to check before going on:**
 
 1. `failed 0`. If anything failed, the traceback is in `<output_root>_pilot/failures/`.
 2. Peak memory is well below your GPU's memory. If it is below half, you can use
    `--workers-per-gpu 2` in step 8.
-3. The projected GPU-hours fit your budget. The plan assumed about 300.
+3. The projected GPU-hours fit your budget. On an RTX 5090 it is about 55.
 4. Run `python run.py analyze --pilot` and look at
    `<output_root>_pilot/analysis/fig_qualitative_celeba_*.png`. Reconstructions should look
    like faces for random and lattice masks, while blob32 and border should be visibly worse.
@@ -245,10 +245,10 @@ python run.py run
 
 **What it does.** Starts one worker process per GPU (each pinned with
 `CUDA_VISIBLE_DEVICES`) and prints a progress line every minute. The grid has
-4,200 reconstructions:
+2,100 reconstructions:
 
-* Ours: 2 datasets x 2 priors x 2 ratios x 7 masks x 50 images = 2,800
-* DPS: 2 datasets x 2 ratios x 7 masks x 50 images = 1,400
+* Ours: 2 datasets x 2 priors x 2 ratios x 7 masks x 25 images = 1,400
+* DPS: 2 datasets x 2 ratios x 7 masks x 25 images = 700
 
 Each image is a separate task, so the work spreads evenly over any number of GPUs. Each
 worker loads a prior once and keeps it.
@@ -264,10 +264,9 @@ worker loads a prior once and keeps it.
 | SLURM cluster | `sbatch slurm_example.sh` (edit the `#SBATCH` lines and the environment activation first); submit it several times to use several nodes |
 | keep it running after you log out | `nohup python run.py run > run.log 2>&1 &` or use `tmux` / `screen` |
 
-**Time.** About 300 GPU-hours in total (refined by step 7): for example about 3 days on
-4 GPUs, or 1.5 days on 8.
+**Time.** About 55 GPU-hours on an RTX 5090: a bit over 2 days on one GPU, or about 14 hours on 4.
 
-**What you should see.** Lines like `[2.50 h] done 812/4200, failed 0`. Per-worker logs
+**What you should see.** Lines like `[2.50 h] done 812/2100, failed 0`. Per-worker logs
 in `output_root/logs/` show every finished image with its PSNR and runtime.
 
 ---
@@ -322,7 +321,7 @@ python run.py analyze
 
 **What `validation.txt` checks:**
 
-* every condition has all 50 images;
+* every condition has all 25 images;
 * no duplicates and no non-finite metrics;
 * every method and prior saw the **same measurement** for each image (compared by hash);
 * every dataset and method used the **same mask** for each image;

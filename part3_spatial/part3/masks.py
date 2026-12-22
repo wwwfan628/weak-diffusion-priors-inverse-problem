@@ -1,15 +1,13 @@
 """Exact-count observation masks and their geometric coverage features.
 
-Every mask family is built the same way: draw a *priority map* over the pixels and
-keep the ``k = round(rho * H * W)`` pixels with the highest priority. That gives every
-family exactly the same number of observed pixels, so any difference in reconstruction
-quality comes from *where* the pixels are, not *how many* there are.
+Each family defines a priority map over the pixels, and the mask keeps the
+``k = round(rho * H * W)`` pixels with the highest priority. All families therefore
+observe the same number of pixels and differ only in where those pixels are.
 
 A mask is a boolean array of shape (H, W); True means "observed".
 
-Masks depend only on (seed, family, ratio, image index), not on the dataset or the
-prior. So image 7 of CelebA and image 7 of Bedroom get the same mask, and every method
-and prior sees exactly the same mask for a given image.
+Masks depend only on (seed, family, ratio, image index), so every dataset, method and
+prior uses the same mask for image i.
 """
 
 from __future__ import annotations
@@ -57,7 +55,7 @@ def _top_k(priority: np.ndarray, k: int) -> np.ndarray:
 
 def _priority(kind: str, param: float | None, ratio: float, h: int, w: int,
               rng: np.random.Generator, stripe_height: int) -> np.ndarray:
-    u = rng.random((h, w))  # tie-breaker / pure randomness, always drawn first
+    u = rng.random((h, w))  # random priority, also used to break ties
     if kind == "random":
         return u
 
@@ -66,8 +64,8 @@ def _priority(kind: str, param: float | None, ratio: float, h: int, w: int,
         oy, ox = rng.integers(0, stride, size=2)
         yy, xx = np.mgrid[0:h, 0:w]
         on_grid = ((yy - oy) % stride == 0) & ((xx - ox) % stride == 0)
-        # Grid points first; if the grid has more than k points a random subset is kept,
-        # if it has fewer, the remaining pixels are filled at random (<2% for rho=1/4, 1/9).
+        # Grid points come first. If the grid does not have exactly k points, a few are
+        # dropped or added at random.
         return on_grid.astype(np.float64) * 2.0 + u
 
     if kind == "blob":
@@ -77,11 +75,10 @@ def _priority(kind: str, param: float | None, ratio: float, h: int, w: int,
 
     if kind == "stripes":
         n_bands = int(np.ceil(h / stripe_height))
-        band_rank = rng.permutation(n_bands).astype(np.float64)  # random band order
+        band_rank = rng.permutation(n_bands).astype(np.float64)
         rows = np.arange(h)
         band_of_row = rows // stripe_height
-        # Within a band, earlier rows / columns first, so a partially filled last band is
-        # one contiguous run of pixels rather than scattered dots.
+        # Fill each band from its top-left, so a partly observed band has no scattered pixels.
         within = (rows % stripe_height)[:, None] * w + np.arange(w)[None, :]
         within = within / float(stripe_height * w)  # in [0, 1)
         return band_rank[band_of_row][:, None] + (1.0 - within) * 0.999
@@ -90,7 +87,7 @@ def _priority(kind: str, param: float | None, ratio: float, h: int, w: int,
         yy, xx = np.mgrid[0:h, 0:w]
         cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
         cheb = np.maximum(np.abs(yy - cy) / (h / 2.0), np.abs(xx - cx) / (w / 2.0))
-        return cheb + 1e-6 * u  # outermost pixels first -> one central hole
+        return cheb + 1e-6 * u  # outermost pixels first
 
     raise ValueError(kind)
 

@@ -5,10 +5,9 @@ started by hand, which is handy on a SLURM cluster (one worker per allocated GPU
 
     python -m part3.worker --config config.yaml --device cuda:0
 
-For every task in the grid the worker skips it if it is done, already claimed, failed
-before (unless --retry-failed) or belongs to another shard; otherwise it claims it,
-runs it and writes the result JSON last. A crash therefore never leaves a "done" task
-without results, and re-running the same command resumes where it stopped.
+The worker skips tasks that are done, claimed, in another shard, or failed before (unless
+--retry-failed is given). The result JSON is written last and marks a task as done, so
+running the same command again resumes the run.
 """
 
 from __future__ import annotations
@@ -24,7 +23,6 @@ import sys
 import time
 import traceback
 import zlib
-from pathlib import Path
 from typing import Dict, Optional, Sequence
 
 import numpy as np
@@ -66,7 +64,7 @@ def in_shard(task: Task, shard: tuple[int, int]) -> bool:
 
 
 def get_mask(cfg: Dict, layout: Layout, task: Task) -> np.ndarray:
-    """Load the task's mask, creating it (deterministically) if it does not exist yet."""
+    """Load the task's mask, or create and save it if it does not exist yet."""
     c = task.condition
     path = layout.mask_path(c.ratio_tag, c.family, task.index)
     if path.exists():
@@ -161,7 +159,7 @@ class Worker:
             np.save(self.layout.array_path(task, "oracle.npy"),
                     to01(out["oracle"]).squeeze(0).cpu().numpy().astype(np.float16))
         np.savez_compressed(self.layout.array_path(task, "curves.npz"), curves=out["curves"])
-        write_json_atomic(self.layout.result_path(task), record)  # last: marks the task done
+        write_json_atomic(self.layout.result_path(task), record)  # marks the task as done
         return record
 
 
@@ -188,7 +186,7 @@ def run_worker(cfg: Dict, device: str, worker_id: str, shard=(0, 1), methods=Non
             continue
         if not try_claim(layout, t, worker_id, stale_hours):
             continue
-        if is_done(layout, t):  # finished by someone else between the check and the claim
+        if is_done(layout, t):  # another worker finished it first
             release_claim(layout, t)
             continue
         try:
@@ -221,8 +219,7 @@ def main(argv=None) -> None:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                     help="override a config value, e.g. --set n_images=5")
     a = ap.parse_args(argv)
-    # Turn SIGTERM (sent by the launcher on Ctrl-C) into SystemExit, so the running task's
-    # claim is released and the next launch can pick the task up at once.
+    # On SIGTERM, exit through run_worker's ``finally`` so the current claim is released.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     cfg = load_config(a.config, parse_overrides(a.set))
     i, n = (int(s) for s in a.shard.split("/"))

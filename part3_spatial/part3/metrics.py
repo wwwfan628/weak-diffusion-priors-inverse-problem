@@ -1,8 +1,7 @@
-"""Image quality metrics, computed exactly as in Part I.
+"""Image quality metrics from pyiqa, the same as in Part I.
 
-PSNR ('psnr'), colour SSIM ('ssimc') and LPIPS-VGG ('lpips-vgg') from pyiqa, on RGB
-images in [0, 1]. LPIPS can be switched off (``metrics.lpips: false``) on machines
-that cannot download the VGG weights; PSNR and SSIM need no download.
+PSNR, colour SSIM and LPIPS-VGG on RGB images in [0, 1]. LPIPS downloads the VGG weights
+on first use; set ``metrics.lpips: false`` to skip it.
 """
 
 from __future__ import annotations

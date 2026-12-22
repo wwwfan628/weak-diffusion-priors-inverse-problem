@@ -1,18 +1,18 @@
 """Validation, statistics and figures for Part III.
 
-Run with ``python run.py analyze``. Everything is written to ``<output_root>/analysis/``:
+Everything is written to ``<output_root>/analysis/``:
 
 * ``all_results.csv``           one row per reconstruction
-* ``validation.txt``            completeness and consistency checks (read this first)
+* ``validation.txt``            completeness and consistency checks
 * ``condition_summary.csv``     mean / std per condition
 * ``h1_family_vs_random.csv``   H1: each mask family vs random at the same ratio (paired)
 * ``h2_h3_mixed_model.txt``     H2/H3: does coverage explain PSNR beyond the ratio? mismatch interaction
 * ``h4_es_gap.csv``             H4: oracle - early-stopped PSNR per family
 * ``h5_ours_vs_dps.csv``        H5: Ours (in-domain prior) vs DPS per family
-* ``REPORT.md``                 short summary with the pre-registered verdicts
+* ``REPORT.md``                 short summary with a verdict per hypothesis
 * ``fig_*.png / .pdf``          figures
 
-Hypotheses and decision rules (fixed before running, see README):
+Hypotheses and decision rules :
 
 H1  At a fixed ratio, clustered / structured masks give lower PSNR than random.
     Supported for a family if mean dPSNR < -0.5 dB and Holm-adjusted Wilcoxon p < 0.05
@@ -30,8 +30,6 @@ H5  Ours' advantage over DPS shrinks as holes grow: Spearman correlation between
 from __future__ import annotations
 
 import json
-import math
-import re
 import warnings
 from pathlib import Path
 from typing import Dict, List
@@ -46,7 +44,9 @@ from .tasks import Layout
 METRICS = ["psnr", "ssim", "lpips"]
 
 
-# ----------------------------------------------------------------------------- loading
+# Loading
+
+
 def load_results(layout: Layout) -> pd.DataFrame:
     rows = []
     for p in sorted(layout.results.rglob("*.json")):
@@ -72,9 +72,11 @@ def family_order(families: List[str]) -> List[str]:
     return sorted(set(families), key=key)
 
 
-# -------------------------------------------------------------------------- validation
+# Validation
+
+
 def validate(df: pd.DataFrame, cfg: Dict) -> List[str]:
-    """Return human-readable problems; an empty list means everything checks out."""
+    """Return a list of problems found in the results (empty if there are none)."""
     problems = []
     expected = {c.key(): c for c in iter_conditions(cfg)}
     df_keys = df["method"] + "/" + df["dataset"] + "/" + df["prior"] + "/" + df["ratio_tag"] + "/" + df["family"]
@@ -100,7 +102,7 @@ def validate(df: pd.DataFrame, cfg: Dict) -> List[str]:
     g = df.groupby(["ratio_tag", "family", "index"])["mask_hash"].nunique()
     if (g > 1).any():
         problems.append(f"{int((g > 1).sum())} masks differ across datasets/methods")
-    # Exact observation ratio.
+    # Observed ratio within one pixel of the target.
     for (rt, fam), sub in df.groupby(["ratio_tag", "family"]):
         target = sub["ratio"].iloc[0]
         if (sub["rho_actual"] - target).abs().max() > 1.0 / (cfg["image_size"] ** 2):
@@ -111,7 +113,9 @@ def validate(df: pd.DataFrame, cfg: Dict) -> List[str]:
     return problems
 
 
-# ------------------------------------------------------------------------ statistics
+# Statistics
+
+
 def bootstrap_ci(x: np.ndarray, n_boot: int = 2000, seed: int = 0) -> tuple[float, float]:
     if len(x) < 2:
         return (float("nan"), float("nan"))
@@ -209,11 +213,10 @@ def mixed_model(df: pd.DataFrame) -> str:
 
 
 def h3_per_image(df: pd.DataFrame) -> str:
-    """H3 robustness check: one slope per image, then a Wilcoxon test over the images.
+    """H3 with one slope per image: (mismatched - in-domain PSNR) against log D_mean.
 
-    The mixed model has only a random intercept, so it treats an image's 14 masks as
-    independent evidence about the mismatch slope and its p-value is too small. Here every
-    image gives a single number: the slope of (mismatched - in-domain PSNR) on log D_mean.
+    The mixed model has no random slope, so its p-value for H3 is too small. This tests
+    the per-image slopes with a Wilcoxon test instead.
     """
     d = df[df["method"] == "ours"].copy()
     d["logD"] = np.log(d["D_mean"].clip(lower=1e-3))
@@ -224,7 +227,7 @@ def h3_per_image(df: pd.DataFrame) -> str:
     j["penalty"] = j["mis"] - j["main_psnr"]
     slopes = []
     for _, g in j.groupby(["dataset", "index"]):
-        r = g["ratio_tag"]  # remove each ratio's mean, as the mixed model does with C(ratio_tag)
+        r = g["ratio_tag"]  # centre within each ratio
         x = g["logD"] - g.groupby(r)["logD"].transform("mean")
         y = g["penalty"] - g.groupby(r)["penalty"].transform("mean")
         if len(g) >= 3 and (x ** 2).sum() > 0:
@@ -250,7 +253,7 @@ def es_gap(df: pd.DataFrame) -> pd.DataFrame:
         groups = [g["gap"].to_numpy() for _, g in sub.groupby("family")]
         p = float(stats.kruskal(*groups).pvalue) if len(groups) > 1 and all(len(g) > 1 for g in groups) \
             and np.ptp(np.concatenate(groups)) > 0 else float("nan")
-        # Every image appears under every family, so Friedman (paired) is the more sensitive test.
+        # Friedman is the paired version: the same images appear in every family.
         wide = sub.pivot_table(index="index", columns="family", values="gap").dropna()
         p_paired = float(stats.friedmanchisquare(*wide.to_numpy().T).pvalue) \
             if wide.shape[0] > 1 and wide.shape[1] > 2 and np.ptp(wide.to_numpy()) > 0 else float("nan")
@@ -300,7 +303,9 @@ def h1_verdicts(h1: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ----------------------------------------------------------------------------- figures
+# Figures
+
+
 def _save(fig, path: Path):
     for ext in ("png", "pdf"):  # not with_suffix(): names contain dots such as r0.2500
         fig.savefig(path.parent / f"{path.name}.{ext}", dpi=200, bbox_inches="tight", facecolor="white")
@@ -440,7 +445,8 @@ def fig_qualitative(cfg, layout: Layout, df, out: Path, index: int = 0):
                     panels.append((name, arr))
                 for j, (name, im) in enumerate(panels):
                     ax = axes[i, j]
-                    ax.set_xticks([]); ax.set_yticks([])
+                    ax.set_xticks([])
+                    ax.set_yticks([])
                     if im is not None:
                         ax.imshow(np.clip(im, 0, 1))
                     ax.set_xlabel(name, fontsize=7)
@@ -452,7 +458,34 @@ def fig_qualitative(cfg, layout: Layout, df, out: Path, index: int = 0):
             plt.close(fig)
 
 
-# -------------------------------------------------------------------------------- main
+# Report
+
+
+def write_report(out: Path, df, problems: List[str], h1v, mm_text: str, gap, h5_text: str) -> None:
+    """Write REPORT.md: validation, then one section per hypothesis."""
+    n_conditions = df.groupby(["method", "dataset", "prior", "ratio_tag", "family"]).ngroups
+    lines = ["# Part III results\n",
+             f"{len(df)} reconstructions, {n_conditions} conditions.\n",
+             "## Validation\n", "All checks passed." if not problems else "\n".join(f"- {p}" for p in problems), "",
+             "## H1: mask family vs random (Ours, PSNR)\n"]
+    if not h1v.empty:
+        lines += ["```", h1v.to_string(index=False), "```"]
+    prefixes = ("log-likelihood", "logD coefficient", "H2 verdict", "H3", "mixed model failed", "not enough")
+    key_lines = [line for line in mm_text.splitlines() if line.startswith(prefixes)]
+    lines += ["", "## H2 / H3: mixed model\n", "```", *key_lines, "```", "",
+              "See h2_h3_mixed_model.txt for the full model.", "", "## H4: early-stopping gap\n"]
+    if not gap.empty:
+        lines += ["```", gap.groupby("family")["gap_mean"].mean().round(3).to_string(), "```", "",
+                  "p-values per setting (Kruskal-Wallis is the planned test, Friedman the paired version):", "",
+                  "```", gap.groupby(["dataset", "prior", "ratio_tag"])[["p_kruskal", "p_friedman"]].first()
+                  .to_string(float_format=lambda v: f"{v:.3g}"), "```"]
+    lines += ["", "## H5: Ours (in-domain) vs DPS\n", h5_text]
+    (out / "REPORT.md").write_text("\n".join(lines))
+
+
+# Entry point
+
+
 def analyze(cfg: Dict) -> Path:
     import matplotlib
     matplotlib.use("Agg")
@@ -500,25 +533,7 @@ def analyze(cfg: Dict) -> Path:
         except Exception as e:
             print(f"figure {fn.__name__} failed: {e}")
 
-    lines = ["# Part III results\n",
-             f"{len(df)} reconstructions, {df.groupby(['method','dataset','prior','ratio_tag','family']).ngroups} conditions.\n",
-             "## Validation\n", "All checks passed." if not problems else "\n".join(f"- {p}" for p in problems), "",
-             "## H1: mask family vs random (Ours, PSNR)\n"]
-    if not h1v.empty:
-        lines += ["```", h1v.to_string(index=False), "```"]
-    key_lines = [l for l in mm_text.splitlines() if l.startswith(("log-likelihood", "logD coefficient", "H2 verdict", "H3", "mixed model failed", "not enough"))]
-    lines += ["", "## H2 / H3: mixed model\n", "```", *key_lines, "```", "",
-              "See h2_h3_mixed_model.txt for the full model.", "", "## H4: early-stopping gap\n"]
-    if not gap.empty:
-        lines += ["```", gap.groupby("family")["gap_mean"].mean().round(3).to_string(), "```", "",
-                  "p-values per setting (Kruskal-Wallis is the planned test, Friedman the paired version):", "",
-                  "```", gap.groupby(["dataset", "prior", "ratio_tag"])[["p_kruskal", "p_friedman"]].first()
-                  .to_string(float_format=lambda v: f"{v:.3g}"), "```"]
-    lines += ["", "## H5: Ours (in-domain) vs DPS\n", h5_text]
-    try:
-        (out / "REPORT.md").write_text("\n".join(lines))
-    except Exception:
-        pass
+    write_report(out, df, problems, h1v, mm_text, gap, h5_text)
     print(f"analysis written to {out}")
     print("validation:", "OK" if not problems else f"{len(problems)} problem(s), see validation.txt")
     return out

@@ -10,11 +10,9 @@ Layout under ``paths.output_root``::
     failures/<task>.txt                                    traceback of a failed task
     logs/                                                  one log file per worker
 
-How workers share work: before running a task a worker creates its claim file with
-O_CREAT|O_EXCL, which is atomic on local disks and on NFS v3+/Lustre/GPFS. Only the
-worker that created the file runs the task. So any number of workers, on any number of
-GPUs and servers that share ``output_root``, can run at once without a scheduler.
-A claim older than ``stale_hours`` (a crashed worker) can be taken over.
+Before running a task, a worker creates its claim file with O_CREAT|O_EXCL, which is
+atomic, so two workers never run the same task. Workers can be on different servers if
+they share ``output_root``. A claim older than ``stale_hours`` can be taken over.
 """
 
 from __future__ import annotations
@@ -81,10 +79,10 @@ def try_claim(layout: Layout, t: Task, worker_id: str, stale_hours: float) -> bo
             try:
                 age_h = (time.time() - path.stat().st_mtime) / 3600.0
             except FileNotFoundError:
-                continue  # released meanwhile, try again
+                continue  # released in the meantime
             if age_h < stale_hours:
                 return False
-            # Stale: move it aside atomically; only one worker wins the rename.
+            # Stale claim. Only one worker can succeed in renaming it.
             try:
                 os.rename(path, f"{path}.stale.{worker_id}.{int(time.time())}")
             except FileNotFoundError:
@@ -95,14 +93,6 @@ def try_claim(layout: Layout, t: Task, worker_id: str, stale_hours: float) -> bo
                                 "pid": os.getpid(), "time": time.time()}))
         return True
     return False
-
-
-def touch_claim(layout: Layout, t: Task) -> None:
-    """Refresh the claim's timestamp (heartbeat for long tasks)."""
-    try:
-        os.utime(layout.claim_path(t))
-    except FileNotFoundError:
-        pass
 
 
 def release_claim(layout: Layout, t: Task) -> None:
@@ -121,10 +111,9 @@ def _is_live_worker(pid: int) -> bool:
 
 
 def clear_dead_claims(layout: Layout) -> int:
-    """Remove claims left on this host by workers that no longer run. Returns the count.
+    """Remove claims left by stopped workers on this host. Returns how many.
 
-    Without this, an interrupted task would be skipped until its claim turns stale.
-    Claims from other hosts are never touched, because their processes cannot be checked.
+    Claims from other hosts are kept, because their processes cannot be checked here.
     """
     n = 0
     for path in layout.claims.glob("*.claim"):
@@ -139,7 +128,7 @@ def clear_dead_claims(layout: Layout) -> int:
 
 
 def write_json_atomic(path: Path, data: Dict) -> None:
-    """Write JSON so that readers never see a half-written file."""
+    """Write to a temporary file, then rename it into place."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     with open(tmp, "w") as f:

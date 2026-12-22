@@ -1,7 +1,6 @@
 """AdamOnSphere: Adam whose iterate stays on the sphere ||x||_2 = radius.
 
-Copied unchanged from the released ``util/optimizer.py`` (the optimizer of the
-original method). The gradient and the Adam direction are projected onto the tangent
+The gradient and the Adam direction are projected onto the tangent
 space of the sphere, and the step is retracted back onto the sphere.
 """
 

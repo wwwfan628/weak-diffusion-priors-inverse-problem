@@ -3,10 +3,10 @@
 
 Typical session (from this folder):
 
-    python run.py smoke-test             # 2-5 min on CPU: checks the whole pipeline end to end
+    python run.py smoke-test             # quick CPU test of the whole pipeline
     python run.py make-masks             # writes all masks and masks/features.csv (CPU, seconds)
     python run.py pilot                  # 5 CelebA images, every condition, in-domain prior
-    python run.py status --pilot         # timings and memory -> projected GPU-hours of the full run
+    python run.py status --pilot         # timings, memory and projected compute
     python run.py run                    # the full grid on every visible GPU (resumable)
     python run.py status                 # progress
     python run.py analyze                # statistics, figures and REPORT.md
@@ -57,7 +57,9 @@ def as_set_args(overrides: dict) -> list[str]:
     return [f"{k}={json.dumps(v)}" for k, v in overrides.items()]
 
 
-# ------------------------------------------------------------------------ subcommands
+# Subcommands
+
+
 def cmd_make_masks(args) -> None:
     """Generate every mask of the grid and a CSV of their coverage features."""
     import pandas as pd
@@ -147,8 +149,10 @@ def cmd_status(args) -> None:
         total_proj += 0 if np.isnan(proj_full) else proj_full
         total_left += 0 if np.isnan(remaining) else remaining
         print(f"\n[{m}] done {s['done']}/{s['total']}  running {s['claimed']}  failed {s['failed']}")
-        print(f"   mean time per image {rt:.1f} s   peak GPU memory {mem:.2f} GB   devices {sorted(s['dev'])}")
-        print(f"   remaining here ~{remaining:.1f} worker-h;  full grid ({full_counts.get(m, 0)} tasks) ~{proj_full:.1f} worker-h")
+        print(f"   mean time per image {rt:.1f} s   peak GPU memory {mem:.2f} GB   "
+              f"devices {sorted(s['dev'])}")
+        print(f"   remaining here ~{remaining:.1f} worker-h;  "
+              f"full grid ({full_counts.get(m, 0)} tasks) ~{proj_full:.1f} worker-h")
     print(f"\nprojected full-grid compute: ~{total_proj:.0f} worker-hours on the device(s) above")
     print("(one worker-hour = one GPU-hour with 1 worker per GPU; with 2 per GPU, divide by 2)")
     running = sum(s["claimed"] for s in per.values())
@@ -168,15 +172,14 @@ def cmd_analyze(args) -> None:
 def cmd_smoke_test(args) -> int:
     """Run the whole pipeline on the CPU with a tiny random UNet and 2 images per dataset.
 
-    It checks the plumbing (masks, measurements, both methods, claims, multi-worker
-    launching, resuming, analysis), not the science: the tiny model is untrained.
+    The model is untrained, so only the pipeline is tested, not image quality.
     """
     out = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="part3_smoke_"))
     overrides = {
         "paths.data_root": str(HERE / "smoke_data"),
         "paths.output_root": str(out),
         "n_images": 2,
-        "image_size": 64,          # smoke_data holds 64x64 copies so the CPU run takes minutes
+        "image_size": 64,  # size of the images in smoke_data
         "ratios": [0.25, 0.111111],
         "priors.celeba": "tiny-random",
         "priors.bedroom": "tiny-random",
@@ -193,7 +196,7 @@ def cmd_smoke_test(args) -> int:
     print(f"smoke test: {n_tasks} tasks, 2 CPU workers, output {out}")
     failed = launch(str(Path(args.config).resolve()), as_set_args(overrides), cfg,
                     cpu_workers=2, poll_s=5)
-    # Second launch must find nothing to do (resume logic).
+    # Launch again to test resuming: there should be nothing left to do.
     launch(str(Path(args.config).resolve()), as_set_args(overrides), cfg, cpu_workers=1, poll_s=1)
     analyze(cfg)
     validation = (out / "analysis" / "validation.txt").read_text()
@@ -205,7 +208,9 @@ def cmd_smoke_test(args) -> int:
     return 0 if ok else 1
 
 
-# ------------------------------------------------------------------------------- CLI
+# Command line
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(HERE / "config.yaml"))
@@ -225,12 +230,17 @@ def main(argv=None) -> int:
         p.add_argument("--stale-hours", type=float, default=2.0)
         p.add_argument("--poll", type=int, default=60, help="seconds between progress lines")
 
-    p = sub.add_parser("make-masks", help="generate all masks and their coverage features"); common(p)
-    p = sub.add_parser("run", help="run the full grid on this machine's GPUs"); runopts(p)
-    p = sub.add_parser("pilot", help="5 CelebA images, every condition, in-domain prior"); runopts(p)
-    p = sub.add_parser("status", help="progress, timings and projected GPU-hours"); common(p)
+    p = sub.add_parser("make-masks", help="generate all masks and their coverage features")
+    common(p)
+    p = sub.add_parser("run", help="run the full grid on this machine's GPUs")
+    runopts(p)
+    p = sub.add_parser("pilot", help="5 CelebA images, every condition, in-domain prior")
+    runopts(p)
+    p = sub.add_parser("status", help="progress, timings and projected compute")
+    common(p)
     p.add_argument("--pilot", action="store_true")
-    p = sub.add_parser("analyze", help="statistics, figures and REPORT.md"); common(p)
+    p = sub.add_parser("analyze", help="statistics, figures and REPORT.md")
+    common(p)
     p.add_argument("--pilot", action="store_true")
     p = sub.add_parser("smoke-test", help="CPU end-to-end test with a tiny random model")
     p.add_argument("--out", default=None)

@@ -11,7 +11,7 @@ paths:
   hf_cache: null               # optional Hugging Face cache dir for the DDPM checkpoints (null = HF default)
 
 # Which images to use: the first `n_images` files (sorted by name) of each dataset folder.
-# Part I used the first 50 for ablations, so this keeps results comparable.
+# These are a subset of the 50 images in Part I's ablation.
 n_images: 25
 image_size: 256
 seed: 42                       # base seed; every random draw is derived from it deterministically

@@ -1,18 +1,15 @@
 """Deterministic images, seeds and measurements.
 
-All random numbers come from CPU ``torch.Generator`` objects seeded from
-(base seed, image index, stream). That makes every draw identical on any GPU model,
-any number of GPUs and any run order, and identical across methods and priors:
+Random numbers come from CPU generators seeded with (base seed, image index, stream), so
+they do not depend on the GPU, the run order, the method or the prior:
 
 * stream 0: measurement noise n            (same for every method, prior and mask)
 * stream 1: initial point (x_T for Ours, x_1000 for DPS)
 * stream 2: HoldoutTopK train/validation split of the observed pixels (Ours)
 * stream 3: per-step DPS noise
 
-The measurement model is  y = M * (x + sigma * n).  The noise is masked too, so
-unobserved pixels are exactly 0. (The released code added noise *after* masking, which
-put noise into unobserved pixels; for DPS that inflated ||y - A(x0)|| and shrank its late
-gradient steps. See the README, "Bugs found and fixed".)
+The measurement is y = M * (x + sigma * n). The released code adds the noise after masking,
+so its unobserved pixels are noisy, which weakens DPS (README, section 6).
 """
 
 from __future__ import annotations
@@ -35,8 +32,7 @@ def stream_generator(seed: int, index: int, stream: int) -> torch.Generator:
 def load_image(path, size: int) -> torch.Tensor:
     """Read an RGB image as a (1, 3, H, W) float32 tensor in [-1, 1] (CPU).
 
-    Same transform as the released code: ToTensor then Normalize(0.5, 0.5).
-    Images must already be size x size (Part I prepared them at 256 x 256).
+    The image must already be size x size.
     """
     img = Image.open(path).convert("RGB")
     if img.size != (size, size):
@@ -72,5 +68,5 @@ def holdout_split(mask3: torch.Tensor, train_ratio: float, seed: int, index: int
 
 
 def tensor_hash(t: torch.Tensor) -> str:
-    """Short SHA-1 of a tensor's bytes, used to prove all methods saw the same y."""
+    """Short SHA-1 of a tensor, used to check that all methods got the same y."""
     return hashlib.sha1(t.detach().cpu().contiguous().numpy().tobytes()).hexdigest()[:16]
