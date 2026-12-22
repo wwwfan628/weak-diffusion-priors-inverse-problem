@@ -1,0 +1,73 @@
+# =============================================================================
+# Part III experiment configuration: spatial informativeness of measurements.
+#
+# Every run reads this file. Edit it (or pass --config other.yaml) to change the
+# grid. Paths are relative to the directory you launch from unless absolute.
+# =============================================================================
+
+paths:
+  data_root: data_paper        # must contain one folder per dataset: <data_root>/celeba/*.png, <data_root>/bedroom/*.png
+  output_root: part3_results   # everything the experiment writes goes here (masks, results, analysis)
+  hf_cache: null               # optional Hugging Face cache dir for the DDPM checkpoints (null = HF default)
+
+# Which images to use: the first `n_images` files (sorted by name) of each dataset folder.
+# These are a subset of the 50 images in Part I's ablation.
+n_images: 25
+image_size: 256
+seed: 42                       # base seed; every random draw is derived from it deterministically
+
+# Datasets (targets) and diffusion priors (Google DDPM EMA checkpoints, 256x256).
+datasets: [celeba, bedroom]
+priors:
+  celeba: google/ddpm-ema-celebahq-256
+  bedroom: google/ddpm-ema-bedroom-256
+  church: google/ddpm-ema-church-256
+
+# Observation ratios rho = observed pixels / all pixels. 1/4 and 1/9 let the regular
+# lattice (stride 2 and 3) match the ratio almost exactly.
+ratios: [0.25, 0.111111]
+
+# Mask families. Every family observes exactly round(rho * H * W) pixels.
+#   random   : i.i.d. pixels (the Part I baseline)
+#   lattice  : regular grid, stride round(1/sqrt(rho)), random offset
+#   blob<s>  : thresholded Gaussian random field with smoothing sigma s px (clustering scale)
+#   stripes  : horizontal bands of `stripe_height` px in random order
+#   border   : outer ring observed, one large central hole
+mask_families: [random, lattice, blob2, blob8, blob32, stripes, border]
+stripe_height: 8
+
+# Measurement noise: y = M * (x + sigma * n), x in [-1, 1].
+noise_sigma: 0.01
+
+# Which (method, prior) combinations to run.
+#   prior_mode: all       -> every dataset with every prior listed in `priors_used`
+#   prior_mode: in_domain -> prior == dataset only
+methods:
+  ours:
+    enabled: true
+    prior_mode: all
+    priors_used: [celeba, bedroom]
+  dps:
+    enabled: true
+    prior_mode: in_domain
+    priors_used: [celeba, bedroom]
+
+# Hyper-parameters, identical to Part I inpainting unless noted.
+ours:
+  iters: 1000
+  lr: 0.02
+  betas: [0.9, 0.999]
+  ddim_timesteps: [666, 333, 0]   # 3-step DDIM used by the released code
+  holdout_train_ratio: 0.9        # share of observed pixels used for the loss; the rest is validation
+  holdout_top_k: 100              # HoldoutTopK: pick the latest iterate among the K lowest validation losses
+dps:
+  steps: 1000
+  scale: 0.5                      # Part I inpainting step size (config/inpainting.yaml)
+
+# What to save per reconstruction besides the metrics JSON.
+save:
+  recon: true        # main reconstruction as float16 .npy (Ours: early-stopped, DPS: final), ~0.4 MB each
+  oracle_recon: false
+
+metrics:
+  lpips: true        # needs the LPIPS/VGG weights (pyiqa downloads them on first use)
