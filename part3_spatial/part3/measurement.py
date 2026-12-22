@@ -9,7 +9,7 @@ they do not depend on the GPU, the run order, the method or the prior:
 * stream 3: per-step DPS noise
 
 The measurement is y = M * (x + sigma * n). The released code adds the noise after masking,
-so its unobserved pixels are noisy, which weakens DPS (README, section 6).
+so its unobserved pixels are noisy, which weakens DPS.
 """
 
 from __future__ import annotations
